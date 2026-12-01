@@ -30,11 +30,12 @@ CHECK = r'''<!doctype html><meta charset="utf-8"><title>Placement feedback check
       const width = (shape.width - 1) * pitch + first.width;
       const height = (shape.height - 1) * pitch + first.height;
       const bx = $('board').getBoundingClientRect().left + x * pitch + width / 2;
-      const by = $('board').getBoundingClientRect().top + y * pitch + (type === 'mouse' ? height / 2 : height + 24);
+      const by = $('board').getBoundingClientRect().top + y * pitch + (type === 'mouse' ? height / 2 : (shape.height + 1) * pitch + first.height / 2);
       const send = (target, name, cx, cy) => target.dispatchEvent(new w.PointerEvent(name, {bubbles:true,cancelable:true,pointerId:1,pointerType:type,isPrimary:true,button:0,buttons:name === 'pointerup' ? 0 : 1,clientX:cx,clientY:cy}));
+      const before = w.hapticCalls.length;
       send(button, 'pointerdown', start.left + start.width / 2, start.top + start.height / 2);
       send(w, 'pointermove', bx, by);
-      check(w.hapticCalls.length === (mode === 'normal' ? score() / 5 : 0), mode + ': preview adds no vibration');
+      check(w.hapticCalls.length === before, mode + ': preview adds no vibration');
       send(w, cancel ? 'pointercancel' : 'pointerup', bx, by);
     }
     return {w,d,$,frame,drag,score};
@@ -56,11 +57,18 @@ CHECK = r'''<!doctype html><meta charset="utf-8"><title>Placement feedback check
     check(g.score() === 15 && g.w.hapticCalls.length === 2, 'valid touch drop vibrates once while sound is off');
     await new Promise(resolve => setTimeout(resolve,300));
     g.d.querySelector('[data-slot="2"]').click();
-    g.$('board').querySelector('[data-x="4"][data-y="0"]').click();
-    check(g.score() === 25 && g.w.hapticCalls.length === 3, 'tap-to-place also vibrates once');
+    const tapped = g.$('board').querySelector('[data-x="4"][data-y="5"]');
+    const anchor = g.$('board').querySelector('[data-x="4"][data-y="2"]');
+    const bottom = g.$('board').querySelector('[data-x="4"][data-y="3"]');
+    tapped.dispatchEvent(new g.w.PointerEvent('pointerdown', {bubbles:true,pointerType:'touch',isPrimary:true}));
+    check(anchor.classList.contains('preview') && bottom.classList.contains('preview') && !tapped.classList.contains('preview'), 'touch preview keeps the bottom of a tall piece two rows above the tap');
+    tapped.dispatchEvent(new g.w.MouseEvent('click', {bubbles:true,detail:1}));
+    check(anchor.classList.contains('filled') && bottom.classList.contains('filled') && g.score() === 25 && g.w.hapticCalls.length === 3, 'touch tap matches the preview and vibrates once');
+    g.drag(0,0,7,'touch');
+    check(g.$('board').querySelector('[data-x="0"][data-y="7"]').classList.contains('filled'), 'dragging below the board can fill its bottom row');
     g.$('helpButton').click(); g.$('dialogConfirm').click();
     g.$('newGameButton').click(); g.$('dialogConfirm').click();
-    check(g.score() === 0 && g.w.hapticCalls.length === 3, 'help and restart do not vibrate');
+    check(g.score() === 0 && g.w.hapticCalls.length === 4, 'help and restart do not vibrate');
     check(!g.w.gameErrors.length, 'normal feedback has no browser errors'); g.frame.remove();
     for (const mode of ['missing','rejected','throws']) {
       const other = await game(mode); other.drag(0,0,0,'touch');

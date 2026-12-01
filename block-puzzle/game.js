@@ -13,6 +13,7 @@
   let sound = false, audio = null, dialogMode = 'help', suppressClickUntil = 0;
   let particles = [], effectFrame = 0, effectLastTime = 0;
   const cells = [];
+  const touchOffsetRows = 2;
   const level = () => Math.floor(lines / 5) + 1;
   try {
     const saved = Number(localStorage.getItem('block-puzzle-best-v1'));
@@ -219,7 +220,7 @@
     selected = gesture.slot;
     const first = cells[0].getBoundingClientRect(), second = cells[1].getBoundingClientRect();
     gesture.pitch = second.left - first.left;
-    gesture.cellSize = first.width;
+    gesture.cellSize = first.height;
     gesture.width = (gesture.shape.width - 1) * gesture.pitch + first.width;
     gesture.height = (gesture.shape.height - 1) * gesture.pitch + first.height;
     ghost.replaceChildren();
@@ -237,7 +238,8 @@
   function updateDrag(event) {
     const rect = boardEl.getBoundingClientRect();
     const left = event.clientX - gesture.width / 2;
-    const top = event.clientY - (gesture.touch ? gesture.height + 24 : gesture.height / 2);
+    const offset = gesture.touch ? gesture.height - gesture.cellSize / 2 + touchOffsetRows * gesture.pitch : gesture.height / 2;
+    const top = event.clientY - offset;
     const x = Math.round((left - rect.left) / gesture.pitch), y = Math.round((top - rect.top) / gesture.pitch);
     const nearBoard = left + gesture.width > rect.left - gesture.pitch / 2 && left < rect.right + gesture.pitch / 2 && top + gesture.height > rect.top - gesture.pitch / 2 && top < rect.bottom + gesture.pitch / 2;
     preview = nearBoard ? { x, y } : null;
@@ -295,17 +297,34 @@
     button.setAttribute('aria-colindex', index % R.SIZE + 1);
     boardEl.append(button); cells.push(button);
   }
-  boardEl.addEventListener('click', event => {
-    if (gesture || busy || state !== 'playing') return;
+  function boardTarget(cell, touch) {
+    const x = Number(cell.dataset.x), y = Number(cell.dataset.y);
+    return { x, y: touch ? Math.max(0, y - touchOffsetRows - (tray[selected].height - 1)) : y };
+  }
+  let boardTouchCell = null;
+  boardEl.addEventListener('pointerdown', event => {
+    if (!event.isPrimary) return;
     const cell = event.target.closest('.cell');
+    boardTouchCell = event.pointerType === 'touch' || event.pointerType === 'pen' ? cell : null;
+    if (!boardTouchCell || gesture || busy || selected === null) return;
+    preview = boardTarget(boardTouchCell, true);
+    paintPreview();
+  });
+  boardEl.addEventListener('pointercancel', () => { boardTouchCell = null; });
+  boardEl.addEventListener('click', event => {
+    const cell = event.target.closest('.cell');
+    const touch = event.pointerType === 'touch' || event.pointerType === 'pen' || (event.detail > 0 && cell === boardTouchCell);
+    boardTouchCell = null;
+    if (gesture || busy || state !== 'playing') return;
     if (!cell) return;
     if (selected === null) { message('先點下方一個圖形，再點棋盤空格，或直接把圖形拖上來。'); return; }
-    placePiece(selected, Number(cell.dataset.x), Number(cell.dataset.y));
+    const { x, y } = boardTarget(cell, touch);
+    placePiece(selected, x, y);
   });
   boardEl.addEventListener('pointermove', event => {
     if (gesture || busy || selected === null || event.pointerType !== 'mouse') return;
     const cell = event.target.closest('.cell');
-    if (cell) { preview = { x: Number(cell.dataset.x), y: Number(cell.dataset.y) }; paintPreview(); }
+    if (cell) { preview = boardTarget(cell, false); paintPreview(); }
   });
   boardEl.addEventListener('pointerleave', () => { if (!gesture) { preview = null; paintPreview(); } });
   boardEl.addEventListener('focusin', event => {
@@ -313,7 +332,7 @@
     if (!cell) return;
     focusedCell = Number(cell.dataset.y) * R.SIZE + Number(cell.dataset.x);
     cells.forEach((entry, index) => { entry.tabIndex = index === focusedCell ? 0 : -1; });
-    if (selected !== null) { preview = { x: Number(cell.dataset.x), y: Number(cell.dataset.y) }; paintPreview(); }
+    if (selected !== null && cell.matches(':focus-visible')) { preview = boardTarget(cell, false); paintPreview(); }
   });
   boardEl.addEventListener('keydown', event => {
     const offsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -R.SIZE, ArrowDown: R.SIZE };
