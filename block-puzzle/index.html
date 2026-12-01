@@ -18,7 +18,7 @@
     </header>
     <section class="stats" aria-label="遊戲紀錄">
       <div class="stat"><span>目前分數</span><strong id="score">0</strong></div>
-      <div class="stat"><span>最高紀錄</span><strong id="best">0</strong></div>
+      <div class="stat"><span id="bestLabel">簡單最高紀錄</span><strong id="best">0</strong></div>
       <div class="stat"><span>消除橫行</span><strong id="lines">0</strong></div>
     </section>
     <section class="play-layout">
@@ -33,10 +33,11 @@
         </section>
       </div>
       <aside class="side">
+        <section class="difficulty-status" aria-label="目前難度"><div><strong id="difficultyName">簡單模式</strong><p id="difficultyHint">固定 15 款小型圖形，升關也不增加種類。</p></div><button id="difficultyButton" type="button">更換難度</button></section>
         <section class="info-card how-to"><p class="eyebrow">HOW TO PLAY</p><h2>拼出一點小驚喜</h2><ol><li>拖曳圖形到空格，放開即可拼上。</li><li>圖形方向固定，不能旋轉。</li><li>整條橫行排滿就消除，上方方塊不下落。</li></ol><p class="tap-hint">也可以先選圖形，再點棋盤放置。用手指拖曳或點選時，方塊會往手指上方移兩格。要放到棋盤底部，可拖到棋盤下方再放手。</p></section>
         <section class="info-card bonus-card"><span class="bonus-star" aria-hidden="true">✧</span><h2>全盤清空獎勵</h2><p>讓棋盤上一個方塊都不剩！</p><strong id="bonusValue">+1,200 分</strong><small>關卡越高，獎勵越多。</small></section>
         <div class="actions"><button id="soundButton" type="button" aria-pressed="false">♪ 音效：關</button><button id="newGameButton" type="button">重新開始</button></div>
-        <p class="local-note">最高分保存在這台裝置的瀏覽器。</p>
+        <p class="local-note">各難度的最高分分開保存在這台裝置。</p>
       </aside>
     </section>
     <footer>沒有倒數，也沒有下落。下一格，由你決定。</footer>
@@ -44,6 +45,16 @@
   <div id="dragGhost" class="drag-ghost" aria-hidden="true" hidden></div>
   <div id="celebration" class="celebration" aria-live="polite" hidden><div class="celebration-ring" aria-hidden="true"></div><div class="celebration-copy"><span class="celebration-icon" aria-hidden="true">✦</span><h2>全盤清空！</h2><p id="celebrationPoints"></p><span>太棒了，讓我們再拼一回合！</span></div></div>
   <canvas id="effects" class="effects" aria-hidden="true"></canvas>
+  <dialog id="difficultyDialog" class="difficulty-dialog" aria-labelledby="difficultyTitle" aria-describedby="difficultyNotice">
+    <form id="difficultyForm" class="difficulty-body">
+      <p class="eyebrow">YOUR PACE · YOUR LITTLE UNIVERSE</p><h2 id="difficultyTitle">今天想怎麼拼？</h2><p id="difficultyNotice" class="difficulty-notice">先選喜歡的玩法，再開始拼。沒有倒數，慢慢來就好。</p>
+      <fieldset class="difficulty-options"><legend class="sr-only">選擇遊戲難度</legend>
+        <label class="difficulty-option"><input type="radio" name="difficulty" value="easy" checked required><span class="difficulty-card"><span class="mode-title"><strong>簡單 · 輕鬆拼</strong><span class="mode-badge">推薦先玩</span></span><span class="mode-blocks" aria-hidden="true">▪ ▬ ▟ ✚</span><span class="mode-description">15 款小型圖形：短直條、方形、小轉角、T 形與小十字。<br>最大 3 × 3，升關也不增加種類。</span><span class="mode-record">我的最高紀錄 <strong id="easyBest">0</strong> 分</span></span></label>
+        <label class="difficulty-option"><input type="radio" name="difficulty" value="standard" required><span class="difficulty-card"><span class="mode-title"><strong>標準 · 多點挑戰</strong><span class="mode-badge standard-badge">原本玩法</span></span><span class="mode-blocks standard-blocks" aria-hidden="true">▟ ▦ ✚</span><span class="mode-description">保留原本 37 款圖形，隨關卡逐步解鎖。<br>加入轉角、T 形和大方塊。</span><span class="mode-record">我的最高紀錄 <strong id="standardBest">0</strong> 分</span></span></label>
+      </fieldset>
+      <div class="difficulty-actions"><button id="difficultyReturnButton" type="button" hidden>返回原本遊戲</button><button id="difficultyStartButton" type="submit">開始簡單模式 ↗</button></div>
+    </form>
+  </dialog>
   <dialog id="gameDialog"><div class="dialog-body"><span class="dialog-icon" aria-hidden="true">✦</span><h2 id="dialogTitle"></h2><p id="dialogText"></p><div class="dialog-actions"><button id="dialogCancel" type="button">繼續拼</button><button id="dialogConfirm" class="primary" type="button">再玩一次</button></div></div></dialog>
 </body>
 </html>

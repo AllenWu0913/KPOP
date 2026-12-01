@@ -3,22 +3,30 @@
   const R = window.BlockPuzzleRules;
   const $ = id => document.getElementById(id);
   const boardEl = $('board'), trayEl = $('tray'), ghost = $('dragGhost');
-  const dialog = $('gameDialog'), effectCanvas = $('effects');
+  const dialog = $('gameDialog'), difficultyDialog = $('difficultyDialog'), effectCanvas = $('effects');
   const effectCtx = effectCanvas.getContext('2d');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const colors = ['#81ded3', '#ffd278', '#eda5ce', '#8cb9ff', '#c3a2f3', '#ffac86'];
   const timers = new Set();
   let board = R.emptyBoard(), tray = [], selected = null, score = 0, lines = 0, best = 0;
-  let state = 'playing', busy = false, gesture = null, preview = null, focusedCell = 0;
+  let state = 'choosing', busy = false, gesture = null, preview = null, focusedCell = 0;
+  let difficulty = 'easy';
+  const bestKeys = { easy: 'block-puzzle-best-easy-v1', standard: 'block-puzzle-best-v1' };
+  const bestScores = { easy: 0, standard: 0 };
   let sound = false, audio = null, dialogMode = 'help', suppressClickUntil = 0;
   let particles = [], effectFrame = 0, effectLastTime = 0;
   const cells = [];
   const touchOffsetRows = 2;
   const level = () => Math.floor(lines / 5) + 1;
   try {
-    const saved = Number(localStorage.getItem('block-puzzle-best-v1'));
-    if (Number.isFinite(saved) && saved >= 0) best = saved;
+    const savedDifficulty = localStorage.getItem('block-puzzle-difficulty-v1');
+    if (Object.keys(R.difficulties).includes(savedDifficulty)) difficulty = savedDifficulty;
+    for (const mode of Object.keys(bestScores)) {
+      const saved = Number(localStorage.getItem(bestKeys[mode]));
+      if (Number.isFinite(saved) && saved >= 0) bestScores[mode] = saved;
+    }
   } catch {}
+  best = bestScores[difficulty];
 
   function later(callback, delay) {
     const id = setTimeout(() => { timers.delete(id); callback(); }, delay);
@@ -32,6 +40,9 @@
   function renderStats() {
     $('score').textContent = score.toLocaleString();
     $('best').textContent = best.toLocaleString();
+    $('bestLabel').textContent = R.difficulties[difficulty].name + '最高紀錄';
+    $('difficultyName').textContent = R.difficulties[difficulty].name + '模式';
+    $('difficultyHint').textContent = difficulty === 'easy' ? '固定 15 款小型圖形，升關也不增加種類。' : '37 款圖形隨關卡解鎖，挑戰更多組合。';
     $('lines').textContent = lines;
     $('level').textContent = '第 ' + level() + ' 關';
     $('levelGoal').textContent = '再消除 ' + (5 - lines % 5) + ' 行升關';
@@ -43,7 +54,8 @@
     score += amount;
     if (score > best) {
       best = score;
-      try { localStorage.setItem('block-puzzle-best-v1', String(best)); } catch {}
+      bestScores[difficulty] = best;
+      try { localStorage.setItem(bestKeys[difficulty], String(best)); } catch {}
     }
     const scoreEl = $('score');
     scoreEl.classList.remove('score-pop');
@@ -58,6 +70,7 @@
       cell.style.setProperty('--block', value || 'transparent');
       cell.setAttribute('aria-label', '第 ' + (y + 1) + ' 行，第 ' + (x + 1) + ' 格，' + (value ? '已有方塊' : '空格'));
       cell.tabIndex = index === focusedCell ? 0 : -1;
+      cell.disabled = state !== 'playing';
     });
     paintPreview();
   }
@@ -75,6 +88,7 @@
     return wrapper;
   }
   function renderTray() {
+    $('difficultyButton').disabled = busy;
     trayEl.replaceChildren();
     const pitch = Math.max(11, Math.min(19, (trayEl.getBoundingClientRect().width / 3 - 28) / 5));
     tray.forEach((shape, index) => {
@@ -116,13 +130,13 @@
     }
   }
   function selectPiece(index) {
-    if (busy || state !== 'playing' || !tray[index]) return;
+    if (busy || state !== 'playing' || difficultyDialog.open || !tray[index]) return;
     selected = index; preview = null;
     renderTray(); paintPreview();
     message(R.fitsAnywhere(board, tray[index]) ? '已選「' + tray[index].name + '」；拖曳，或點棋盤空格放下。' : '這個圖形目前放不下，試試另外一個。', !R.fitsAnywhere(board, tray[index]));
   }
   function deal() {
-    const pool = R.shapes.filter(shape => shape.unlock <= level());
+    const pool = R.availableShapes(difficulty, level());
     const unused = pool.slice();
     tray = Array.from({ length: 3 }, () => unused.splice(Math.floor(Math.random() * unused.length), 1)[0]);
     // A fresh hand always offers at least one legal placement when one exists.
@@ -152,7 +166,7 @@
     } catch {}
   }
   function placePiece(index, x, y) {
-    if (busy || state !== 'playing' || !tray[index]) return false;
+    if (busy || state !== 'playing' || difficultyDialog.open || !tray[index]) return false;
     const shape = tray[index], next = R.place(board, shape, x, y);
     if (!next) {
       message('這裡有重疊或超出邊界，換個位置試試。', true);
@@ -253,7 +267,7 @@
     const button = event.target.closest('[data-slot]');
     if (!button || button.disabled || gesture || !event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
     const index = Number(button.dataset.slot);
-    if (!tray[index] || busy || state !== 'playing') return;
+    if (!tray[index] || busy || state !== 'playing' || difficultyDialog.open) return;
     event.preventDefault();
     gesture = { id: event.pointerId, slot: index, shape: tray[index], startX: event.clientX, startY: event.clientY, dragging: false, touch: event.pointerType !== 'mouse' };
     button.setPointerCapture(event.pointerId);
@@ -412,12 +426,39 @@
     timers.clear(); cancelGesture();
     $('celebration').hidden = true;
     $('boardFrame').classList.remove('bump');
-    particles = []; selected = null; board = R.emptyBoard(); score = 0; lines = 0;
+    particles = []; selected = null; board = R.emptyBoard(); score = 0; lines = 0; best = bestScores[difficulty];
     busy = false; state = 'playing';
     if (dialog.open) dialog.close();
     deal(); renderStats(); renderBoard(); renderTray();
-    message('拖一個圖形上來，從任何位置開始。');
+    message(R.difficulties[difficulty].name + '模式 · 拖一個圖形上來，從任何位置開始。');
   }
+  function updateDifficultyChoice() {
+    const chosen = $('difficultyForm').elements.difficulty.value;
+    $('difficultyStartButton').textContent = '開始' + R.difficulties[chosen].name + '模式 ↗';
+  }
+  function openDifficulty() {
+    if (busy || difficultyDialog.open) return;
+    cancelGesture();
+    $('difficultyForm').elements.difficulty.value = difficulty;
+    $('difficultyReturnButton').hidden = state === 'choosing';
+    $('difficultyNotice').textContent = state === 'choosing' ? '先選喜歡的玩法，再開始拼。沒有倒數，慢慢來就好。' : '按下開始會開啟新的一局；返回則繼續原本的遊戲。最高紀錄都會保留。';
+    $('easyBest').textContent = bestScores.easy.toLocaleString();
+    $('standardBest').textContent = bestScores.standard.toLocaleString();
+    updateDifficultyChoice();
+    difficultyDialog.showModal();
+  }
+  $('difficultyButton').addEventListener('click', openDifficulty);
+  $('difficultyForm').addEventListener('change', updateDifficultyChoice);
+  $('difficultyForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const chosen = $('difficultyForm').elements.difficulty.value;
+    if (!Object.keys(R.difficulties).includes(chosen)) return;
+    difficulty = chosen;
+    try { localStorage.setItem('block-puzzle-difficulty-v1', difficulty); } catch {}
+    difficultyDialog.close(); newGame();
+  });
+  $('difficultyReturnButton').addEventListener('click', () => difficultyDialog.close());
+  difficultyDialog.addEventListener('cancel', event => { if (state === 'choosing') event.preventDefault(); });
   $('newGameButton').addEventListener('click', () => {
     if (!score || state === 'over') newGame();
     else openDialog('restart', '重新開始這一局？', '目前得分 ' + score.toLocaleString() + ' 分。\n最高紀錄會保留，新一局從第 1 關開始。', '重新開始');
@@ -434,5 +475,7 @@
   window.addEventListener('resize', () => { cancelGesture(); resizeEffects(); if (!busy) renderTray(); });
   window.addEventListener('blur', cancelGesture);
   document.addEventListener('visibilitychange', () => { if (document.hidden) cancelGesture(); });
-  resizeEffects(); newGame();
+  resizeEffects(); renderStats(); renderBoard();
+  message('先選擇難度，準備好再開始。');
+  openDifficulty();
 })();

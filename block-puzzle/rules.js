@@ -44,6 +44,14 @@
     id, name, color, unlock, width: rows[0].length, height: rows.length,
     cells: rows.flatMap((row, y) => [...row].flatMap((value, x) => value === '1' ? [{ x, y }] : []))
   }));
+  const difficulties = {
+    easy: { name: '簡單', shapeIds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 20, 21, 22, 23, 30] },
+    standard: { name: '標準', shapeIds: null }
+  };
+  function availableShapes(difficulty, level = 1) {
+    const mode = difficulty === 'standard' ? difficulties.standard : difficulties.easy;
+    return mode.shapeIds ? shapes.filter(shape => mode.shapeIds.includes(shape.id)) : shapes.filter(shape => shape.unlock <= level);
+  }
   function emptyBoard() { return Array.from({ length: SIZE }, () => Array(SIZE).fill(null)); }
   function canPlace(board, shape, x, y) {
     return Number.isInteger(x) && Number.isInteger(y) && shape.cells.every(cell => {
@@ -71,5 +79,5 @@
   function rewards(blocks, rows, level, allClear) {
     return { placement: blocks * 5, lines: rows * rows * 100 * level, bonus: allClear && rows > 0 ? 1200 * level : 0 };
   }
-  root.BlockPuzzleRules = { SIZE, shapes, emptyBoard, canPlace, place, fullRows, clearRows, fitsAnywhere, rewards };
+  root.BlockPuzzleRules = { SIZE, shapes, difficulties, availableShapes, emptyBoard, canPlace, place, fullRows, clearRows, fitsAnywhere, rewards };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -21,6 +21,8 @@ CHECK = r'''<!doctype html><meta charset="utf-8"><title>Placement feedback check
     const ready = new Promise(resolve => frame.onload = resolve);
     frame.src = '/__game?mode=' + mode; document.body.append(frame); await ready;
     const w = frame.contentWindow, d = frame.contentDocument, $ = id => d.getElementById(id);
+    $('difficultyForm').elements.difficulty.value = 'standard';
+    $('difficultyForm').requestSubmit();
     const score = () => Number($('score').textContent.replaceAll(',', ''));
     function drag(slot, x, y, type = 'mouse', cancel = false) {
       const button = d.querySelector('[data-slot="' + slot + '"]');
