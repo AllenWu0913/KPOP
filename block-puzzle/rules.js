@@ -65,10 +65,15 @@
     for (const cell of shape.cells) next[y + cell.y][x + cell.x] = shape.color;
     return next;
   }
-  function fullRows(board) { return board.flatMap((row, y) => row.every(Boolean) ? [y] : []); }
-  function clearRows(board, rows) {
-    const cleared = new Set(rows);
-    return board.map((row, y) => cleared.has(y) ? Array(SIZE).fill(null) : row.slice());
+  function fullLines(board) {
+    const rows = board.flatMap((row, y) => row.every(Boolean) ? [y] : []);
+    const columns = board[0].flatMap((_, x) => board.every(row => row[x]) ? [x] : []);
+    return { rows, columns };
+  }
+  function clearLines(board, { rows, columns }) {
+    return board.map((row, y) => rows.includes(y)
+      ? Array(SIZE).fill(null)
+      : row.map((cell, x) => columns.includes(x) ? null : cell));
   }
   function fitsAnywhere(board, shape) {
     for (let y = 0; y <= SIZE - shape.height; y++) {
@@ -76,8 +81,8 @@
     }
     return false;
   }
-  function rewards(blocks, rows, level, allClear) {
-    return { placement: blocks * 5, lines: rows * rows * 100 * level, bonus: allClear && rows > 0 ? 1200 * level : 0 };
+  function rewards(blocks, lineCount, level, allClear) {
+    return { placement: blocks * 5, lines: lineCount * lineCount * 100 * level, bonus: allClear && lineCount > 0 ? 1200 * level : 0 };
   }
-  root.BlockPuzzleRules = { SIZE, shapes, difficulties, availableShapes, emptyBoard, canPlace, place, fullRows, clearRows, fitsAnywhere, rewards };
+  root.BlockPuzzleRules = { SIZE, shapes, difficulties, availableShapes, emptyBoard, canPlace, place, fullLines, clearLines, fitsAnywhere, rewards };
 })(typeof window !== 'undefined' ? window : globalThis);

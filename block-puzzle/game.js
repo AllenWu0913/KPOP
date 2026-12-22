@@ -45,7 +45,7 @@
     $('difficultyHint').textContent = difficulty === 'easy' ? '固定 15 款小型圖形，升關也不增加種類。' : '37 款圖形隨關卡解鎖，挑戰更多組合。';
     $('lines').textContent = lines;
     $('level').textContent = '第 ' + level() + ' 關';
-    $('levelGoal').textContent = '再消除 ' + (5 - lines % 5) + ' 行升關';
+    $('levelGoal').textContent = '再消除 ' + (5 - lines % 5) + ' 條線升關';
     $('progressFill').style.width = (lines % 5) * 20 + '%';
     $('progress').setAttribute('aria-valuenow', lines % 5);
     $('bonusValue').textContent = '+' + (1200 * level()).toLocaleString() + ' 分';
@@ -153,7 +153,7 @@
       state = 'over';
       renderTray();
       message('剩下的圖形都放不下了，再挑戰一次吧。');
-      openDialog('over', '這回合，拼得很棒！', '得分 ' + score.toLocaleString() + ' 分\n消除 ' + lines + ' 行 · 抵達第 ' + level() + ' 關\n剩下的圖形都沒有空間可以放了。', '再玩一次');
+      openDialog('over', '這回合，拼得很棒！', '得分 ' + score.toLocaleString() + ' 分\n消除 ' + lines + ' 條線 · 抵達第 ' + level() + ' 關\n剩下的圖形都沒有空間可以放了。', '再玩一次');
       return;
     }
     renderTray();
@@ -175,35 +175,36 @@
     }
     board = next; tray[index] = null; selected = null; preview = null; busy = true;
     vibratePlacement();
-    const clearedRows = R.fullRows(board), oldLevel = level();
-    const afterClear = R.clearRows(board, clearedRows);
-    const allClear = clearedRows.length > 0 && afterClear.every(row => row.every(cell => !cell));
-    const reward = R.rewards(shape.cells.length, clearedRows.length, oldLevel, allClear);
+    const completed = R.fullLines(board), oldLevel = level();
+    const lineCount = completed.rows.length + completed.columns.length;
+    const afterClear = lineCount ? R.clearLines(board, completed) : board;
+    const allClear = lineCount > 0 && afterClear.every(row => row.every(cell => !cell));
+    const reward = R.rewards(shape.cells.length, lineCount, oldLevel, allClear);
     addScore(reward.placement);
     renderBoard(); renderTray();
     playNotes([330, 440], .055);
-    if (!clearedRows.length) {
+    if (!lineCount) {
       finishTurn('拼上了！+' + reward.placement + ' 分，接著選下一個圖形。');
       return true;
     }
-    for (const yRow of clearedRows) {
-      for (let xCol = 0; xCol < R.SIZE; xCol++) {
-        const cell = cells[yRow * R.SIZE + xCol];
-        cell.classList.add('clearing');
-        const rect = cell.getBoundingClientRect();
-        emit(rect.x + rect.width / 2, rect.y + rect.height / 2, 3, board[yRow][xCol], false);
-      }
-    }
+    cells.forEach((cell, index) => {
+      const x = index % R.SIZE, y = Math.floor(index / R.SIZE);
+      const color = board[y][x];
+      if (!color || afterClear[y][x]) return;
+      cell.classList.add('clearing');
+      const rect = cell.getBoundingClientRect();
+      emit(rect.x + rect.width / 2, rect.y + rect.height / 2, 3, color, false);
+    });
     $('boardFrame').classList.remove('bump');
     void $('boardFrame').offsetWidth;
     $('boardFrame').classList.add('bump');
     playNotes([520, 660, 880], .11);
     later(() => {
       board = afterClear;
-      lines += clearedRows.length;
+      lines += lineCount;
       addScore(reward.lines + reward.bonus);
       renderBoard();
-      let text = '消除 ' + clearedRows.length + ' 行！+' + reward.lines.toLocaleString() + ' 分。';
+      let text = '消除 ' + lineCount + ' 條線！+' + reward.lines.toLocaleString() + ' 分。';
       if (level() > oldLevel) text += ' 升到第 ' + level() + ' 關！';
       if (allClear) {
         celebrate(reward.bonus);
@@ -463,7 +464,7 @@
     if (!score || state === 'over') newGame();
     else openDialog('restart', '重新開始這一局？', '目前得分 ' + score.toLocaleString() + ' 分。\n最高紀錄會保留，新一局從第 1 關開始。', '重新開始');
   });
-  $('helpButton').addEventListener('click', () => openDialog('help', '慢慢拼，也能拿高分', '圖形不下落，方向也不會改變。\n拖曳到空格，或先選圖形再點棋盤放置。\n只消除橫行，上方方塊留在原處。\n每消除 5 行升一關；全盤清空再拿額外獎勵！', '知道了'));
+  $('helpButton').addEventListener('click', () => openDialog('help', '慢慢拼，也能拿高分', '圖形不下落，方向也不會改變。\n拖曳到空格，或先選圖形再點棋盤放置。\n填滿任一橫列或直欄即可消除，其他方塊留在原處。\n每消除 5 條線升一關。全盤清空再拿額外獎勵！', '知道了'));
   $('soundButton').addEventListener('click', () => {
     sound = !sound; $('soundButton').textContent = '♪ 音效：' + (sound ? '開' : '關');
     $('soundButton').setAttribute('aria-pressed', String(sound));
