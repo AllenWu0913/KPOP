@@ -4,16 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>森林小鋼琴</title>
-  <link rel="stylesheet" href="style.css">
-  <script defer src="forest.js"></script>
-  <script defer src="piano.js"></script>
+  <link rel="stylesheet" href="style.css?v=4">
+  <script defer src="forest.js?v=4"></script>
+  <script defer src="songs.js?v=4"></script>
+  <script defer src="piano.js?v=3"></script>
 </head>
 <body>
   <canvas id="forest" aria-hidden="true"></canvas>
   <header>
     <h1><span class="logo" aria-hidden="true">♫</span>森林小鋼琴</h1>
     <div class="modes" role="group" aria-label="彈奏模式">
-      <button id="practice" aria-pressed="true"><span class="book" aria-hidden="true"></span>兒歌練習</button>
+      <button id="practice" aria-pressed="true"><span class="book" aria-hidden="true"></span>歌曲練習</button>
       <button id="free" aria-pressed="false"><span class="mini-piano" aria-hidden="true"></span>自由彈奏</button>
     </div>
     <div class="tools">
@@ -28,13 +29,13 @@
     <div class="stage">
       <canvas class="friend fox" id="fox" width="600" height="610" aria-hidden="true"></canvas>
       <canvas class="friend bird" id="bird" width="440" height="420" aria-hidden="true"></canvas>
-      <section class="paper" aria-label="兒歌樂譜">
+      <section class="paper" aria-label="歌曲樂譜">
         <div class="binding left" aria-hidden="true"></div>
         <div class="binding right" aria-hidden="true"></div>
         <div class="toolbar">
-          <button id="choose" aria-haspopup="dialog" aria-label="選擇兒歌">
+          <button id="choose" aria-haspopup="dialog" aria-label="選歌">
             <canvas width="100" height="100" id="songArt" aria-hidden="true"></canvas>
-            <span id="title"></span><span class="chevron" aria-hidden="true"></span>
+            <span id="title"></span><span class="pick-label">選歌</span><span class="chevron" aria-hidden="true"></span>
           </button>
           <div class="actions">
             <button id="restart" class="round" aria-label="從頭開始" title="從頭開始">↻</button>
@@ -61,6 +62,7 @@
       <div class="rail">
         <i class="grille"></i>
         <div id="hint" role="status"></div>
+        <button id="enableAudio" hidden>點一下開啟聲音</button>
         <i class="grille"></i>
       </div>
       <div id="keyboard" role="group" aria-label="可觸控或使用電腦鍵盤的琴鍵"></div>
@@ -68,17 +70,22 @@
   </main>
   <dialog id="songs" aria-labelledby="songHeading">
     <form method="dialog">
-      <div class="dialog-head"><h2 id="songHeading">選一首兒歌</h2><button class="round" aria-label="關閉">×</button></div>
+      <div class="dialog-head"><h2 id="songHeading">想彈哪一首？</h2><button class="round" aria-label="關閉">×</button></div>
+      <div class="categories" role="group" aria-label="歌曲分類">
+        <button id="pop" type="button" aria-pressed="false">流行歌曲</button>
+        <button id="kids" type="button" aria-pressed="true">兒歌</button>
+      </div>
       <div id="songList"></div>
     </form>
   </dialog>
   <dialog id="guide" aria-labelledby="helpHeading">
     <form method="dialog">
       <div class="dialog-head"><h2 id="helpHeading">怎麼玩？</h2><button class="round" aria-label="關閉">×</button></div>
-      <p><b>選兒歌</b>　點歌名換歌。按「聽示範」聽旋律，按「1×」可以調慢速度。</p>
+      <p><b>選歌</b>　點歌名就能選流行歌曲或兒歌。流行歌曲是單指練習片段。按「聽示範」聽旋律，按「1×」可以調慢速度。</p>
       <p><b>跟著彈</b>　找出亮起的琴鍵，按對了才會往下走。點樂譜下方的小橫條，可以跳到想練的那一句。</p>
       <p><b>自由彈奏</b>　用手指滑過琴鍵，也可以同時彈好幾個音。</p>
-      <p><b>電腦鍵盤</b>　白鍵用 A S D F G H J K，黑鍵用 W E T Y U。</p>
+      <p><b>認識音高</b>　數字下方有點是低音，上方有點是高音。琴鍵會配合歌曲音域調整。</p>
+      <p><b>電腦鍵盤</b>　白鍵從 A 開始往右彈。黑鍵用上一排對應的字母，照琴鍵上的提示按就可以了。</p>
     </form>
   </dialog>
   <dialog id="finish" aria-labelledby="finishHeading">

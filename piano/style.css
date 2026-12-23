@@ -74,6 +74,11 @@ main { width:min(90%,1130px); margin:auto; padding:clamp(26px,4vh,64px) 0 clamp(
 #choose { font-size:clamp(22px,2.2vw,34px); font-weight:1000; letter-spacing:.03em; -webkit-text-stroke:.4px }
 #songArt { width:1.42em; height:1.42em }
 .chevron { width:11px; height:11px; border-right:3px solid; border-bottom:3px solid; transform:translateY(-2px) rotate(45deg); margin-left:4px }
+.pick-label { font-size:15px; color:var(--green); margin-left:4px; letter-spacing:0; -webkit-text-stroke:0 }
+#choose { min-width:0 }
+#title { white-space:normal; line-height:1.18; text-align:left; text-wrap:balance }
+#choose .chevron { flex:none }
+.long-title #choose { font-size:clamp(20px,2vw,29px) }
 .actions { gap:10px }
 .actions button { height:43px; border-radius:28px; font-size:17px }
 #tempo,#restart,.dialog-head button,#erase { background:#f5efdb; box-shadow:0 2px #e1d4b8; color:#775834 }
@@ -92,7 +97,9 @@ main { width:min(90%,1130px); margin:auto; padding:clamp(26px,4vh,64px) 0 clamp(
 .current:before { content:""; position:absolute; top:-24px; width:18px; height:12px; background:var(--tone); clip-path:polygon(0 0,100% 0,50% 100%) }
 .past .ball { opacity:.44 }
 .past:after { content:"✓"; position:absolute; right:-3px; top:-4px; background:#3d8553; border-radius:50%; color:white; width:1.15em; height:1.15em; text-align:center; font-size:.9em }
-.high:before { content:""; position:absolute; width:.13em; height:.13em; top:8%; background:currentColor; border-radius:50% }
+.high:before,.low:before { content:""; position:absolute; width:.14em; height:.14em; background:currentColor; border-radius:50% }
+.high:before { top:7% }
+.low:before { bottom:7% }
 .progress { justify-content:center; gap:14px; font-size:15px; font-variant-numeric:tabular-nums; color:#886e51 }
 #segments { display:flex; align-items:center; gap:5px }
 #segments button { width:clamp(23px,2.4vw,38px); height:28px }
@@ -111,15 +118,16 @@ main { width:min(90%,1130px); margin:auto; padding:clamp(26px,4vh,64px) 0 clamp(
 .grille { width:12%; height:38%; background:repeating-linear-gradient(90deg,#874621 0 4px,#ffe0a2 4px 5px,transparent 5px 10px); opacity:.75; border-radius:5px; mask:linear-gradient(to right,transparent,#000 14% 86%,transparent) }
 #hint { display:flex; align-items:center; gap:7px; color:#623715; font-size:clamp(16px,1.36vw,20px); text-shadow:0 1px #ffe3ad99; text-align:center; font-weight:900 }
 #hint:before,#hint:after { content:"✦"; font-size:.88em; color:#a35c25; margin:0 6px }
+#enableAudio { background:var(--cream); border-radius:24px; padding:0 14px; height:85%; max-height:42px; color:var(--green) }
 #keyboard { display:flex; position:relative; background:#493224; border-radius:14px; border:6px solid #63402b; box-shadow:0 2px #ffe19a,0 -2px 0 #b26530; touch-action:none; -webkit-touch-callout:none }
 .key { touch-action:none; transition:none; position:relative; flex-direction:column; justify-content:flex-end; border-radius:4px 4px 11px 11px; padding:0; isolation:isolate; outline-offset:-5px }
 .white {
-  height:clamp(205px,32vh,340px); width:12.5%; border:1.5px solid #574339; gap:5px;
+  height:clamp(205px,32vh,340px); width:calc(100% / var(--white-count)); border:1.5px solid #574339; gap:5px;
   background:linear-gradient(#e4ded2,#fffcf4 13%,#fffefb 88%,#fff8ed); padding-bottom:clamp(18px,2.5vh,28px);
   box-shadow:inset 0 -8px #dfd4bf,inset 2px 0 white,inset -2px 0 #ede7d9,inset 0 4px 5px #5436252b;
 }
 .black {
-  position:absolute; top:0; height:55%; width:7.35%; z-index:2; padding-bottom:clamp(14px,2.4vh,24px);
+  position:absolute; top:0; height:55%; width:calc(59% / var(--white-count)); margin-left:calc(-29.5% / var(--white-count)); z-index:2; padding-bottom:clamp(14px,2.4vh,24px);
   border:2px solid #251e1a; color:#f8f3e9;
   background:linear-gradient(100deg,#302c2b,#464341 34%,#363331 75%,#24201e);
   box-shadow:inset 0 -10px #201c19,inset 2px 0 #f8ede72b,inset -3px 0 #14121191,0 5px 4px #3d302e55;
@@ -150,9 +158,15 @@ dialog::backdrop { background:#133d424d; backdrop-filter:blur(4px) }
 .dialog-head h2 { font-size:24px; margin:0 }
 dialog p { font-size:17px; line-height:1.7; font-weight:500 }
 dialog p b { color:#297048 }
-#songList { display:grid; gap:10px }
-#songList button { border-radius:16px; padding:11px 14px; background:#f3efdc; justify-content:flex-start; font-size:20px; gap:14px; border:2px solid transparent }
-#songList canvas { width:42px; height:42px }
+#songs { width:min(94%,610px); max-height:92vh; max-height:92dvh; overflow:hidden }
+#songs form { display:flex; flex-direction:column; max-height:calc(92vh - 54px); max-height:calc(92dvh - 54px) }
+.categories { display:flex; flex:none; gap:4px; background:#f1ecdb; border-radius:26px; padding:4px; margin-bottom:16px }
+.categories button { flex:1; height:40px; border-radius:22px; font-size:17px }
+.categories [aria-pressed=true] { background:#34865b; color:white; box-shadow:inset 0 -3px #15533244 }
+#songList { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:max-content; gap:10px; overflow-y:auto; padding:4px; overscroll-behavior:contain }
+#songList button { border-radius:16px; padding:10px 12px; background:#f3efdc; justify-content:flex-start; text-align:left; white-space:normal; font-size:19px; gap:10px; border:2px solid transparent; min-height:72px }
+#songList small { display:block; margin-top:3px; color:#756047; font-size:14px; font-weight:600 }
+#songList canvas { width:40px; height:40px; flex:none }
 #songList [aria-pressed=true] { background:#e5f3d7; border-color:#6a9c59 }
 #songList [aria-pressed=true]:after { content:"✓"; margin-left:auto; color:#458052 }
 .finish-actions { justify-content:center; gap:12px; margin-bottom:8px }
@@ -163,6 +177,8 @@ dialog p b { color:#297048 }
   .key:hover { filter:brightness(.96) }
 }
 @media (max-width:1000px) {
+  .pick-label { display:none }
+  .long-title #songArt { display:none }
   main { width:94% }
   .paper { width:71%; padding-inline:3%; --disk:6vw }
   .fox { width:18%; left:-2.5% }
@@ -200,7 +216,7 @@ dialog p b { color:#297048 }
   .key { border-radius:2px 2px 7px 7px; border-width:1px }
   .key .ball { --disk:clamp(26px,6vw,36px) }
   .white { height:clamp(178px,27vh,238px); padding-bottom:17px; gap:4px }
-  .black { --black-width:7.9%; height:52%; width:var(--black-width) }
+  .black { height:52%; width:calc(62% / var(--white-count)); margin-left:calc(-31% / var(--white-count)) }
   .syllable { font-size:16px }
   .grille { width:9% }
   #hint { font-size:15px; gap:0 }
@@ -214,6 +230,12 @@ dialog p b { color:#297048 }
   .progress { font-size:14px; gap:8px }
 }
 @media (max-width:550px) {
+  #songs { padding:16px }
+  #songs form { max-height:calc(92vh - 38px); max-height:calc(92dvh - 38px) }
+  #songList { grid-template-columns:minmax(0,1fr); gap:7px }
+  #songList button { font-size:18px; padding:7px 12px; min-height:60px }
+  .long-title #choose { font-size:clamp(15px,4.4vw,20px) }
+  #title { overflow-wrap:anywhere }
   main { padding-top:66px; padding-bottom:52px }
   h1 { font-size:21px; gap:6px }
   .fox { width:97px; bottom:calc(100% - 23px) }
@@ -311,6 +333,13 @@ dialog p b { color:#297048 }
   main { padding-top:75px }
 }
 @media (max-height:515px) and (min-width:500px) {
+  .long-title #choose { font-size:16px }
+  #songs { padding:12px 18px }
+  #songs form { max-height:calc(92vh - 30px); max-height:calc(92dvh - 30px) }
+  #songs .dialog-head,.categories { margin-bottom:6px }
+  #songs .round,.categories button { height:34px }
+  #songs .round { width:34px }
+  #songList button { min-height:58px; padding-block:5px }
   body { min-height:100svh }
   header { display:flex; justify-content:space-between; margin-top:6px; gap:5px; width:96% }
   h1 { font-size:18px; gap:5px }

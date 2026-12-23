@@ -215,7 +215,12 @@ function drawSong(canvas,id) {
     ctx.font = '74px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText({tiger:'🐯',lamb:'🐑',bridge:'🌉',joy:'🌞'}[id],50,53,95);
+    const icons = {
+      tiger:'🐯', lamb:'🐑', bridge:'🌉', joy:'🌞',
+      golden:'🏆', soda:'🥤', apt:'🏠', done:'⚡', zoo:'🦊', snow:'❄️',
+      friday:'🎉', dora:'🔔', totoro:'🌳', pokemon:'🧢', slam:'🏀'
+    };
+    ctx.fillText(icons[id],50,53,95);
   }
 }
 

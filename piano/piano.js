@@ -1,51 +1,49 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-const tones = ['#e85953','#ee8936','#dcab19','#53a65c','#1fa99c','#4487db','#9666cb','#dd629b'];
-const names = ['Do','Re','Mi','Fa','Sol','La','Si','Do'];
-const pitches = [60,62,64,65,67,69,71,72];
-const shortcuts = 'AWSEDFTGYHUJK';
-const phrases = {
-  star: ['1155665','4433221','5544332','5544332','1155665','4433221'],
-  tiger: ['1231','1231','345','345','565431','565431','151','151'],
-  lamb: ['3212333','222355','32123333','22321'],
-  bridge: ['5654345','234345','5654345','2531'],
-  joy: ['33455432','1123322','33455432','1123211','2231','23431','23432','125','33455432','1123211']
-};
-const songs = [
-  { id:'star', title:'小星星', bpm:102, rhythm:['1111112'] },
-  { id:'tiger', title:'兩隻老虎', bpm:105, rhythm:['1111','1111','112','112','hhhh11','hhhh11','112','112'] },
-  { id:'lamb', title:'瑪莉有隻小綿羊', bpm:108, rhythm:['dh11112','112112','dh111111','11114'] },
-  { id:'bridge', title:'倫敦鐵橋', bpm:104, rhythm:['dh11112','112112','dh11112','2114'] },
-  { id:'joy', title:'歡樂頌', bpm:118, rhythm:['11111111','1111dh2','11111111','1111dh2','1111','1hh11','1hh11','112','11111111','1111dh2'] }
-];
+const noteCodes = 'gab12345678';
+const tones = ['#148982','#396cbc','#7f4aaf','#e85953','#ee8936','#dcab19','#53a65c','#1fa99c','#4487db','#9666cb','#dd629b'];
+const names = ['Sol','La','Si','Do','Re','Mi','Fa','Sol','La','Si','Do'];
+const pitches = [55,57,59,60,62,64,65,67,69,71,72];
+const shortcuts = new Map();
 const keys = new Map();
 const pointers = new Map();
 const holding = new Map();
 const history = [];
-let song = songs[0];
+let song = kidsSongs[0];
 let phrase = 0, position = 0;
 let free = false, playing = false, completed = false;
 let speed = 1, timer, feedbackTimer, lastVolume = 68;
 let audio, master, demoVoice, demoPitch;
+let pendingStart, audioTimer;
 
 function buildKeyboard() {
-  for (let midi = 60; midi <= 72; midi++) {
+  const notes = free ? [] : [...song.phrases.join('')].map(code => noteCodes.indexOf(code));
+  const first = Math.min(noteCodes.indexOf('1'), ...notes);
+  const last = Math.max(first + 7, ...notes);
+  const count = last - first + 1;
+  const keyboard = $('keyboard');
+  keyboard.replaceChildren();
+  keyboard.style.setProperty('--white-count',count);
+  keys.clear();
+  shortcuts.clear();
+  for (let midi = pitches[first]; midi <= pitches[last]; midi++) {
     const index = pitches.indexOf(midi);
     const white = index >= 0;
-    const shortcut = shortcuts[midi - 60];
+    const base = white ? index : pitches.indexOf(midi - 1);
+    const shortcut = (white ? 'ASDFGHJKL;' : 'WERTYUIOP')[base - first];
+    shortcuts.set(shortcut === ';' ? 'Semicolon' : 'Key' + shortcut, midi);
     const button = document.createElement('button');
     button.className = 'key ' + (white ? 'white' : 'black');
     button.dataset.midi = midi;
-    const name = white ? (midi === 72 ? '高音 Do' : names[index]) : '升 ' + names[pitches.indexOf(midi - 1)];
+    const name = (white ? '' : '升 ') + noteName(base);
     button.setAttribute('aria-label', name + '，鍵盤 ' + shortcut);
     button.setAttribute('aria-keyshortcuts', shortcut);
     if (white) {
       button.style.setProperty('--tone', tones[index]);
       button.innerHTML = ball(index) + '<span class="syllable">' + names[index] + '</span>';
     } else {
-      const boundary = pitches.indexOf(midi + 1);
-      button.style.left = 'calc(' + boundary * 12.5 + '% - var(--black-width,7.35%) / 2)';
+      button.style.left = (base - first + 1) / count * 100 + '%';
     }
     const label = document.createElement('span');
     label.className = 'shortcut';
@@ -57,13 +55,23 @@ function buildKeyboard() {
         release('assist');
       }
     });
-    $('keyboard').append(button);
+    keyboard.append(button);
     keys.set(midi, button);
   }
 }
 
+function noteName(index) {
+  const octave = pitches[index] < 60 ? '低音 ' : pitches[index] === 72 ? '高音 ' : '';
+  return octave + names[index];
+}
+
+function noteNumber(index) {
+  return (index + 4) % 7 + 1;
+}
+
 function ball(index) {
-  return '<span class="ball' + (index === 7 ? ' high' : '') + '">' + (index % 7 + 1) + '</span>';
+  const octave = pitches[index] < 60 ? ' low' : pitches[index] === 72 ? ' high' : '';
+  return '<span class="ball' + octave + '">' + noteNumber(index) + '</span>';
 }
 
 function noteElement(index) {
@@ -71,24 +79,78 @@ function noteElement(index) {
   note.className = 'note';
   note.style.setProperty('--tone', tones[index]);
   note.innerHTML = ball(index) + '<span>' + names[index] + '</span>';
-  note.setAttribute('aria-label', index === 7 ? '高音 Do' : names[index]);
+  note.setAttribute('aria-label', noteName(index));
   return note;
 }
 
-function ensureAudio() {
-  if (!audio) {
-    audio = new (window.AudioContext || window.webkitAudioContext)();
-    master = audio.createGain();
-    master.gain.value = Number($('volume').value) / 100;
-    const limiter = audio.createDynamicsCompressor();
-    master.connect(limiter).connect(audio.destination);
+function createAudio() {
+  // Ask Safari to route the instrument as music playback.
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  } catch { /* The default session also supports Web Audio. */ }
+  audio = new (window.AudioContext || window.webkitAudioContext)();
+  master = audio.createGain();
+  master.gain.value = Number($('volume').value) / 100;
+  const limiter = audio.createDynamicsCompressor();
+  master.connect(limiter);
+  limiter.connect(audio.destination);
+  audio.onstatechange = () => {
+    if (audio.state === 'running') startPendingSound();
+    else if (playing) {
+      stopDemo();
+      render();
+      showAudioRetry();
+    }
+  };
+}
+
+function closeAudio() {
+  if (!audio) return;
+  audio.onstatechange = null;
+  if (audio.state !== 'closed') audio.close().catch(() => {});
+  audio = master = null;
+}
+
+function showAudioRetry() {
+  $('enableAudio').hidden = false;
+  $('hint').hidden = true;
+}
+
+function cancelPendingSound() {
+  clearTimeout(audioTimer);
+  pendingStart = null;
+}
+
+function startPendingSound() {
+  const start = pendingStart;
+  cancelPendingSound();
+  $('enableAudio').hidden = true;
+  $('hint').hidden = false;
+  if (start) start();
+}
+
+function resumeAudio() {
+  if (!pendingStart || !audio) return;
+  if (audio.state === 'running') return startPendingSound();
+  // A touch may grant permission only on pointerup or touchend.
+  audio.resume().catch(() => {});
+}
+
+function withAudio(start) {
+  cancelPendingSound();
+  pendingStart = start;
+  try {
+    if (!audio || audio.state === 'closed') createAudio();
+  } catch {
+    showAudioRetry();
+    return;
   }
-  if (audio.state !== 'running') audio.resume();
+  if (audio.state !== 'running') audioTimer = setTimeout(showAudioRetry, 700);
+  resumeAudio();
 }
 
 // Each partial rings for a different length of time. Higher harmonics fade first.
 function sound(midi) {
-  ensureAudio();
   const now = audio.currentTime;
   const fundamental = 440 * 2 ** ((midi - 69) / 12);
   const output = audio.createGain();
@@ -124,8 +186,8 @@ function setVolume(value) {
   if (master) master.gain.setTargetAtTime(value / 100, audio.currentTime, .015);
 }
 
-function melody() { return phrases[song.id]; }
-function target() { return Number(melody()[phrase][position]) - 1; }
+function melody() { return song.phrases; }
+function target() { return noteCodes.indexOf(melody()[phrase][position]); }
 
 function paintKey(midi) {
   const key = keys.get(midi);
@@ -149,13 +211,13 @@ function render() {
     return;
   }
   $('title').textContent = song.title;
-  $('choose').setAttribute('aria-label', '選擇兒歌，目前是' + song.title);
+  $('choose').setAttribute('aria-label', '選歌，目前是' + song.title);
   paper.classList.toggle('long-title', song.title.length > 5);
   $('playLabel').textContent = playing ? '停止' : '聽示範';
   $('play').classList.toggle('playing', playing);
   $('phrase').textContent = '第 ' + (phrase + 1) + ' / ' + melody().length + ' 句';
-  const notes = [...melody()[phrase]].map((digit, index) => {
-    const note = noteElement(Number(digit) - 1);
+  const notes = [...melody()[phrase]].map((code, index) => {
+    const note = noteElement(noteCodes.indexOf(code));
     if (index < position || completed) note.classList.add('past');
     else if (index === position) note.classList.add('current');
     return note;
@@ -170,10 +232,10 @@ function render() {
 }
 
 function chooseSong(nextSong) {
-  stopDemo();
+  stopAll();
   song = nextSong;
+  buildKeyboard();
   drawSong($('songArt'), song.id);
-  [...$('songList').children].forEach((button, i) => button.setAttribute('aria-pressed', String(song === songs[i])));
   const choices = melody().map((_, i) => {
     const button = document.createElement('button');
     button.setAttribute('aria-label', '第 ' + (i + 1) + ' 句');
@@ -185,6 +247,7 @@ function chooseSong(nextSong) {
 }
 
 function jump(index) {
+  cancelPendingSound();
   stopDemo();
   phrase = index;
   completed = false;
@@ -266,15 +329,33 @@ function press(source, midi) {
     stopDemo();
     render();
   }
-  holding.set(source, {midi, stop:sound(midi)});
+  const voice = {midi};
+  holding.set(source, voice);
   paintKey(midi);
+  withAudio(() => {
+    // Include other fingers resting on the keys when audio first starts.
+    for (const held of holding.values()) {
+      if (held.stop) continue;
+      held.stop = sound(held.midi);
+      playNote(held.midi);
+    }
+    if (holding.get(source) !== voice) {
+      // A quick tap can finish before the browser starts its audio clock.
+      const releaseNote = sound(midi);
+      releaseNote();
+      playNote(midi);
+    }
+  });
+}
+
+function playNote(midi) {
   dance(midi);
   if (free) return recordNote(midi);
   if (completed) jump(0);
   if (pitches[target()] !== midi) {
     render();
     keys.get(midi).classList.add('miss');
-    $('hint').textContent = '再試試看，找找 ' + (target() + 1) + ' ' + names[target()] + '！';
+    $('hint').textContent = '再試試看，找找 ' + noteNumber(target()) + ' ' + noteName(target()) + '！';
     feedbackTimer = setTimeout(render, 1350);
     return;
   }
@@ -290,11 +371,12 @@ function release(source) {
   const voice = holding.get(source);
   if (!voice) return;
   holding.delete(source);
-  voice.stop();
+  voice.stop?.();
   paintKey(voice.midi);
 }
 
 function stopAll() {
+  cancelPendingSound();
   if (playing) {
     stopDemo();
     render();
@@ -321,6 +403,8 @@ $('keyboard').addEventListener('pointerdown', event => {
 $('keyboard').addEventListener('pointermove', event => {
   if (pointers.has(event.pointerId)) slide(event);
 });
+$('keyboard').addEventListener('pointerup', resumeAudio);
+$('keyboard').addEventListener('touchend', resumeAudio, {passive:true});
 for (const type of ['pointerup','pointercancel','lostpointercapture']) {
   $('keyboard').addEventListener(type, event => {
     pointers.delete(event.pointerId);
@@ -331,16 +415,29 @@ $('keyboard').addEventListener('contextmenu', event => event.preventDefault());
 window.addEventListener('keydown', event => {
   if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || document.querySelector('dialog[open]')) return;
   if (event.code === 'Escape') stopAll();
-  if (!/^Key[A-Z]$/.test(event.code)) return;
-  const index = shortcuts.indexOf(event.code.slice(3));
-  if (index >= 0) {
+  const midi = shortcuts.get(event.code);
+  if (midi !== undefined) {
     event.preventDefault();
-    press(event.code, 60 + index);
+    press(event.code, midi);
   }
 });
 window.addEventListener('keyup', event => release(event.code));
 window.addEventListener('blur', stopAll);
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopAll(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    stopAll();
+    closeAudio();
+  }
+});
+$('enableAudio').addEventListener('click', () => {
+  const retry = pendingStart;
+  stopAll();
+  closeAudio();
+  withAudio(retry || (() => {
+    const releaseNote = sound(60);
+    releaseNote();
+  }));
+});
 $('volume').addEventListener('input', event => setVolume(Number(event.target.value)));
 $('mute').addEventListener('click', () => setVolume(Number($('volume').value) ? 0 : lastVolume));
 $('play').addEventListener('click', () => {
@@ -350,8 +447,10 @@ $('play').addEventListener('click', () => {
     return;
   }
   if (completed) jump(0);
-  playing = true;
-  playNext();
+  withAudio(() => {
+    playing = true;
+    playNext();
+  });
 });
 $('tempo').addEventListener('click', () => {
   speed = speed === 1 ? .75 : speed === .75 ? .5 : 1;
@@ -363,9 +462,9 @@ $('again').addEventListener('click', () => jump(0));
 $('another').addEventListener('click', event => {
   event.preventDefault();
   $('finish').close();
-  $('songs').showModal();
+  openSongBook();
 });
-$('choose').addEventListener('click', () => { stopAll(); $('songs').showModal(); });
+$('choose').addEventListener('click', openSongBook);
 $('help').addEventListener('click', () => { stopAll(); $('guide').showModal(); });
 $('erase').addEventListener('click', () => {
   history.length = 0;
@@ -377,18 +476,47 @@ for (const id of ['free','practice']) {
   $(id).addEventListener('click', () => {
     stopAll();
     free = id === 'free';
+    buildKeyboard();
     render();
   });
 }
-for (const songChoice of songs) {
-  const button = document.createElement('button');
-  const icon = document.createElement('canvas');
-  icon.width = icon.height = 100;
-  drawSong(icon,songChoice.id);
-  button.append(icon,songChoice.title);
-  button.addEventListener('click', () => chooseSong(songChoice));
-  $('songList').append(button);
+
+function openSongBook() {
+  stopAll();
+  showCategory(popSongs.includes(song) ? popSongs : kidsSongs);
+  $('songs').showModal();
 }
+
+function showCategory(list) {
+  $('pop').setAttribute('aria-pressed', String(list === popSongs));
+  $('kids').setAttribute('aria-pressed', String(list === kidsSongs));
+  const choices = list.map(choice => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(choice === song));
+    const icon = document.createElement('canvas');
+    icon.width = icon.height = 100;
+    icon.setAttribute('aria-hidden', 'true');
+    drawSong(icon,choice.id);
+    const label = document.createElement('span');
+    label.textContent = choice.title;
+    if (choice.artist) {
+      const artist = document.createElement('small');
+      artist.textContent = choice.artist;
+      label.append(artist);
+    }
+    button.append(icon,label);
+    button.addEventListener('click', () => {
+      chooseSong(choice);
+      $('songs').close();
+    });
+    return button;
+  });
+  $('songList').replaceChildren(...choices);
+  $('songList').scrollTop = 0;
+}
+$('pop').addEventListener('click', () => showCategory(popSongs));
+$('kids').addEventListener('click', () => showCategory(kidsSongs));
 for (const group of document.querySelectorAll('.binding')) {
   for (let i = 0; i < 3; i++) {
     const ring = document.createElement('span');
@@ -396,5 +524,4 @@ for (const group of document.querySelectorAll('.binding')) {
     group.append(ring);
   }
 }
-buildKeyboard();
 chooseSong(song);
